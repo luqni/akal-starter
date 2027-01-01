@@ -2,7 +2,7 @@
 
 Selamat datang di **Akal Starter**, panduan dan paket siap pakai untuk menjalankan ekosistem **Model Akal** (*AI ringan berbahasa Indonesia*) langsung di laptop, PC, maupun HP Anda — **100% offline, gratis, tanpa GPU mahal, dan menjaga privasi data Anda**.
 
-> Model Akal dikembangkan untuk perangkat dengan spesifikasi terbatas (RAM < 1 GB sudah bisa jalan!).
+> Kebutuhan RAM berbeda untuk setiap model. Siapkan internet untuk mengunduh dependensi dan bobot model sebelum mencoba inferensi lokal.
 
 ---
 
@@ -16,10 +16,13 @@ Selamat datang di **Akal Starter**, panduan dan paket siap pakai untuk menjalank
 | **Akal-Islamic-1B** | ~768 MB | Min. 2 GB RAM kosong | Asisten tanya-jawab dasar keislaman & istilah fikih |
 | **Akal-MCU (IoT & C99)** | **9,3 KB – 481 KB** | **1,3 KB – 132 KB SRAM** | Mikrokontroler offline (**Wemos D1 Mini/ESP8266, ESP32, RP2040, STM32**) |
 | **Akal-Voice-ID (TTS)** | **~105 MB – 500 MB** | **~1 GB RAM (CPU)** | Text-to-Speech Bahasa Indonesia & Islami + *5-Second Voice Cloning* offline |
+| **Akal-STT-ID** | ~168 MB (Q5_0) | Bergantung pada durasi audio dan backend | Transkripsi rekaman bahasa Indonesia di CPU |
+
+**Mulai dari [peta starter untuk tujuh keluarga model](guides/PANDUAN_END_TO_END.md)** atau coba contoh di sana untuk mengubah pertanyaan suara menjadi jawaban lisan berdasarkan dokumen lokal.
 
 ---
 
-## 4 Cara Mudah Menjalankan Model Akal
+## 7 Cara Mudah Menjalankan Model Akal
 
 Pilih cara yang paling nyaman untuk Anda:
 
@@ -116,7 +119,34 @@ Web Studio (`http://localhost:8010`) juga punya panel **Ngobrol dengan Akal-1B**
 
 ---
 
-### Cara 5: Customer Service (CS) WhatsApp Otomatis (GOWA + Akal-1B RAG)
+### Cara 6: Ubah rekaman menjadi teks dengan Akal-STT-ID
+
+Gunakan Python 3.10+, Bash (Linux, macOS atau WSL) dan FFmpeg. Di Ubuntu/WSL, pasang prasyarat dengan `sudo apt install python3-venv ffmpeg`. Di macOS dengan Homebrew, gunakan `brew install python ffmpeg`.
+
+Dari folder utama `akal-starter`, siapkan lingkungan Python sekali saja.
+
+```bash
+python3 -m venv stt/.venv
+source stt/.venv/bin/activate
+python3 -m pip install -r stt/requirements.txt
+python3 stt/test_itn_id.py
+```
+
+Jika muncul `ALL_AKAL_STT_ID_TESTS_PASSED`, normalisasi teks dan pemangkasan hening lulus uji. Untuk menguji model, rekam pertanyaan singkat seperti “Jam berapa toko buka?” lalu simpan sebagai `pertanyaan.wav` di folder utama. MP3, OGG dan M4A juga didukung melalui FFmpeg.
+
+```bash
+source stt/.venv/bin/activate
+bash stt/run_stt.sh "$PWD/pertanyaan.wav" > hasil.json
+python3 -c 'import json; print(json.load(open("hasil.json"))["text"])'
+```
+
+Skrip berpindah ke folder `stt/`, jadi gunakan jalur absolut untuk audio dan model. Saat pertama dijalankan, skrip mencoba mengunduh bobot ke `stt/models/akal-stt-id-q5_0.bin`. Jika bobot sudah tersedia di lokasi lain, tambahkan `--model "/lokasi/akal-stt-id-q5_0.bin"` sebelum `> hasil.json`.
+
+Bandingkan `raw_text` (transkripsi awal) dengan `text` (hasil normalisasi). Kolom `elapsed_sec` menunjukkan waktu pemrosesan. Jika awal ucapan terpotong, ulangi dengan `--no-vad`. Gunakan `--no-itn` untuk menonaktifkan normalisasi angka dan istilah.
+
+---
+
+### Cara 7: Customer Service (CS) WhatsApp Otomatis (GOWA + Akal-1B RAG)
 Ingin mengintegrasikan **Akal-1B** menjadi admin CS WhatsApp untuk toko/bisnis Anda menggunakan data katalog & FAQ lokal?
 Kami menyediakan template standar di folder `whatsapp-cs/` yang sudah menerapkan **3 Standar Wajib CS untuk Model 1B** (Prompt Positif anti *false-refusal*, Ekspansi Sinonim Query CS, dan *Post-Processing* gaya bahasa natural).
 
@@ -134,6 +164,8 @@ bash start.sh
 - Akal-Nano-270M GGUF: [akal-lm/Akal-Nano-270M-GGUF](https://huggingface.co/akal-lm/Akal-Nano-270M-GGUF)
 - Akal-Embed GGUF: [akal-lm/Akal-Embed-GGUF](https://huggingface.co/akal-lm/Akal-Embed-GGUF)
 - Akal-Islamic-1B: [akal-lm/Akal-Islamic-1B](https://huggingface.co/akal-lm/Akal-Islamic-1B)
+- [Akal-STT-ID](https://huggingface.co/akal-lm/Akal-STT-ID)
+- [Akal-Voice-ID](https://huggingface.co/akal-lm/Akal-Voice-ID)
 - Akal-MCU (IoT & C99): [akal-lm/Akal-MCU](https://huggingface.co/akal-lm/Akal-MCU)
 
 ---
