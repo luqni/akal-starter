@@ -56,6 +56,42 @@ def _digits_spell(s: str) -> str:
     return " ".join(terbilang(int(ch)) for ch in s if ch.isdigit())
 
 
+# "AS" dan "RA" hanya gelar doa bila menempel pada nama nabi, malaikat, atau sahabat.
+# Di luar itu "AS" berarti Amerika Serikat dan "RA" (mis. RA Kartini) dibiarkan.
+_NAMA_LANJUTAN = r"(?:\s+(?:bin|binti|[A-Z][\w'-]*)){0,4}"
+_AS_GELAR_RE = re.compile(
+    r"\b((?:Nabi\s+[A-Z][\w'-]*|Malaikat\s+[A-Z][\w'-]*|Adam|Idris|Nuh|Hud|Shaleh|Ibrahim|Luth|Ismail|Ishaq|"
+    r"Yakub|Yusuf|Ayyub|Syuaib|Musa|Harun|Dzulkifli|Daud|Sulaiman|Ilyas|Ilyasa|Yunus|Zakaria|Yahya|Isa|"
+    r"Jibril|Mikail)" + _NAMA_LANJUTAN + r")\s+AS\b"
+)
+_RA_GELAR_RE = re.compile(
+    r"\b((?:Abu|Abdullah|Umar|Utsman|Usman|Ali|Aisyah|Fatimah|Khadijah|Anas|Ibnu|Ibn|Bilal|Hasan|Husain|"
+    r"Hamzah|Zaid|Muadz|Jabir|Salman|Khalid)" + _NAMA_LANJUTAN + r")\s+RA\b"
+)
+
+
+def _apply_honorifics(t: str, gelar_as: str, gelar_ra: str) -> str:
+    t = _AS_GELAR_RE.sub(lambda m: f"{m.group(1)} {gelar_as}", t)
+    t = _RA_GELAR_RE.sub(lambda m: f"{m.group(1)} {gelar_ra}", t)
+    return re.sub(r"\bAS\b", "Amerika Serikat", t)
+
+
+def _replace_phone(m: re.Match) -> str:
+    raw = m.group(0)
+    if not 9 <= sum(ch.isdigit() for ch in raw) <= 15:
+        return raw
+    plus = "plus " if raw.startswith("+") else ""
+    return plus + ", ".join(_digits_spell(g) for g in re.split(r"[- ]", raw.lstrip("+")))
+
+
+def _replace_clock(m: re.Match) -> str:
+    h, mn = int(m.group(2)), int(m.group(3))
+    if h > 23 or mn > 59:
+        return m.group(0)
+    menit = f" lewat {terbilang(mn)} menit" if mn else ""
+    return f"{(m.group(1) or 'pukul').strip()} {terbilang(h)}{menit}"
+
+
 def _replace_rupiah(m: re.Match) -> str:
     raw = m.group(1).replace(".", "")
     dec = m.group(2)
@@ -63,10 +99,13 @@ def _replace_rupiah(m: re.Match) -> str:
         val = int(raw)
     except ValueError:
         return m.group(0)
-    out = terbilang(val) + " rupiah"
+    out = terbilang(val)
     if dec and int(dec) > 0:
-        out = terbilang(val) + " koma " + _digits_spell(dec) + " rupiah"
-    return out
+        out += " koma " + _digits_spell(dec)
+    skala = (m.group(3) or "").lower()
+    if skala:
+        out += " " + {"rb": "ribu", "jt": "juta"}.get(skala, skala)
+    return out + " rupiah"
 
 
 def _replace_date(m: re.Match) -> str:
@@ -133,11 +172,11 @@ def normalize_indonesian_tts(text: str) -> str:
         (r"\bHR\.?\s+", "hadits riwayat "),
         (r"\bSAW\.?\b", "shallallahu alaihi wasallam"),
         (r"\bSWT\.?\b", "subhanahu wa taala"),
-        (r"\bRA\.?\b", "radhiyallahu anhu"),
-        (r"\bAS\.?\b", "alaihissalam"),
     ]
     for pat, rep in islamic_subs:
         t = re.sub(pat, rep, t)
+
+    t = _apply_honorifics(t, "alaihissalam", "radhiyallahu anhu")
 
     # 3b. Perapihan fonetik kosakata Arab/Islami agar tidak patah di G2P Indonesia
     phonetic_subs = [
@@ -163,13 +202,25 @@ def normalize_indonesian_tts(text: str) -> str:
         t = re.sub(pat, rep, t, flags=re.IGNORECASE)
 
     # 4. Mata uang Rupiah: Rp 1.850.000 atau Rp29.500.000,00
-    t = re.sub(r"\bRp\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\b", _replace_rupiah, t, flags=re.IGNORECASE)
+    t = re.sub(r"\bRp\.?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?(?:\s*(ribu|rb|juta|jt|miliar|triliun))?\b", _replace_rupiah, t, flags=re.IGNORECASE)
+
+    # 4b. Nomor telepon dieja per digit; harus sebelum aturan tanggal dan rentang
+    t = re.sub(r"(?<![\w.,])(?:\+62|0)\d{1,3}(?:[- ]?\d{2,5}){1,4}(?!\w)", _replace_phone, t)
 
     # 5. Tanggal dd/mm/yyyy atau dd-mm-yyyy
     t = re.sub(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b", _replace_date, t)
 
     # 6. Jam: 09.00 WIB atau pukul 14:30 WIB (hindari duplikat kata 'pukul')
     t = re.sub(r"\b(?:pukul\s+)?(\d{1,2})[.:](\d{2})\s*(WIB|WITA|WIT)\b", _replace_time, t, flags=re.IGNORECASE)
+
+    # 6b. Jam tanpa zona waktu: "jam 14.30" atau "14:30"
+    t = re.sub(r"\b(jam\s+|pukul\s+)(\d{1,2})[.:](\d{2})\b", _replace_clock, t, flags=re.IGNORECASE)
+    t = re.sub(r"\b()([01]\d|2[0-3]):([0-5]\d)\b", _replace_clock, t)
+
+    # 6c. Tanda minus dan pembanding di depan angka
+    t = re.sub(r"(?<![\w-])-(?=\d)", "minus ", t)
+    t = re.sub(r"<\s*(?=\d|minus )", "kurang dari ", t)
+    t = re.sub(r">\s*(?=\d|minus )", "lebih dari ", t)
 
     # 7. Singkatan umum & teknis Indonesia
     abbrev_subs = [
@@ -182,6 +233,10 @@ def normalize_indonesian_tts(text: str) -> str:
         (r"\b(\d+(?:,\d+)?)\s*KB\b", lambda m: f"{m.group(1)} kilobait"),
         (r"\b(\d+(?:,\d+)?)\s*MB\b", lambda m: f"{m.group(1)} megabait"),
         (r"\b(\d+(?:,\d+)?)\s*GB\b", lambda m: f"{m.group(1)} gigabait"),
+        (r"\b(\d+(?:,\d+)?)\s*km/jam\b", lambda m: f"{m.group(1)} kilometer per jam"),
+        (r"\b(\d+(?:,\d+)?)\s*km\b", lambda m: f"{m.group(1)} kilometer"),
+        (r"\b(\d+(?:,\d+)?)\s*cm\b", lambda m: f"{m.group(1)} sentimeter"),
+        (r"\b(\d+(?:,\d+)?)\s*kg\b", lambda m: f"{m.group(1)} kilogram"),
         (r"\bMCU\b", "mikrokontroler"),
         (r"\bIoT\b", "internet of things"),
         (r"\bBiLED\b", "bi led"),
@@ -229,8 +284,6 @@ ARABIC_BILINGUAL_PHRASES = [
     (r"\bJazakalla+hu\s+khairan\b", "جَزَاكَ اللَّهُ خَيْرًا"),
     (r"\bSAW\.?\b", "صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ"),
     (r"\bSWT\.?\b", "سُبْحَانَهُ وَتَعَالَى"),
-    (r"\bRA\.?\b", "رَضِيَ اللَّهُ عَنْهُ"),
-    (r"\bAS\.?\b", "عَلَيْهِ السَّلَامُ"),
 ]
 
 _ARABIC_SCRIPT_RE = re.compile(r"([\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]+(?:\s+[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]+)*)")
@@ -242,6 +295,7 @@ def segment_bilingual_tts(text: str) -> list[tuple[str, str]]:
     agar frasa Arab disintesis dengan frontend lang='ar' berharakat oleh PokkaTTS.
     """
     t = re.sub(r"[*_`~#]+", "", text.strip())
+    t = _apply_honorifics(t, " عَلَيْهِ السَّلَامُ ", " رَضِيَ اللَّهُ عَنْهُ ")
     for pat, ar_text in ARABIC_BILINGUAL_PHRASES:
         t = re.sub(pat, f" {ar_text} ", t, flags=re.IGNORECASE)
 
