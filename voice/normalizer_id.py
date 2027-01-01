@@ -65,13 +65,17 @@ _AS_GELAR_RE = re.compile(
     r"Jibril|Mikail)" + _NAMA_LANJUTAN + r")\s+AS\b"
 )
 _RA_GELAR_RE = re.compile(
-    r"\b((?:Abu|Abdullah|Umar|Utsman|Usman|Ali|Aisyah|Fatimah|Khadijah|Anas|Ibnu|Ibn|Bilal|Hasan|Husain|"
+    r"\b((?:Abu|Abdullah|Umar|Utsman|Usman|Ali|Anas|Ibnu|Ibn|Bilal|Hasan|Husain|"
     r"Hamzah|Zaid|Muadz|Jabir|Salman|Khalid)" + _NAMA_LANJUTAN + r")\s+RA\b"
+)
+_RA_WANITA_RE = re.compile(
+    r"\b((?:Aisyah|Fatimah|Khadijah|Hafshah|Asma|Zainab|Ummu)" + _NAMA_LANJUTAN + r")\s+RA\b"
 )
 
 
-def _apply_honorifics(t: str, gelar_as: str, gelar_ra: str) -> str:
+def _apply_honorifics(t: str, gelar_as: str, gelar_ra: str, gelar_ra_wanita: str) -> str:
     t = _AS_GELAR_RE.sub(lambda m: f"{m.group(1)} {gelar_as}", t)
+    t = _RA_WANITA_RE.sub(lambda m: f"{m.group(1)} {gelar_ra_wanita}", t)
     t = _RA_GELAR_RE.sub(lambda m: f"{m.group(1)} {gelar_ra}", t)
     return re.sub(r"\bAS\b", "Amerika Serikat", t)
 
@@ -176,7 +180,7 @@ def normalize_indonesian_tts(text: str) -> str:
     for pat, rep in islamic_subs:
         t = re.sub(pat, rep, t)
 
-    t = _apply_honorifics(t, "alaihissalam", "radhiyallahu anhu")
+    t = _apply_honorifics(t, "alaihissalam", "radhiyallahu anhu", "radhiyallahu anha")
 
     # 3b. Perapihan fonetik kosakata Arab/Islami agar tidak patah di G2P Indonesia
     phonetic_subs = [
@@ -295,7 +299,7 @@ def segment_bilingual_tts(text: str) -> list[tuple[str, str]]:
     agar frasa Arab disintesis dengan frontend lang='ar' berharakat oleh PokkaTTS.
     """
     t = re.sub(r"[*_`~#]+", "", text.strip())
-    t = _apply_honorifics(t, " عَلَيْهِ السَّلَامُ ", " رَضِيَ اللَّهُ عَنْهُ ")
+    t = _apply_honorifics(t, " عَلَيْهِ السَّلَامُ ", " رَضِيَ اللَّهُ عَنْهُ ", " رَضِيَ اللَّهُ عَنْهَا ")
     for pat, ar_text in ARABIC_BILINGUAL_PHRASES:
         t = re.sub(pat, f" {ar_text} ", t, flags=re.IGNORECASE)
 

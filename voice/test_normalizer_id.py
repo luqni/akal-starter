@@ -6,6 +6,7 @@ from normalizer_id import segment_bilingual_tts as segmen
 
 ARAB_AS = "عَلَيْهِ السَّلَامُ"
 ARAB_RA = "رَضِيَ اللَّهُ عَنْهُ"
+ARAB_RA_WANITA = "رَضِيَ اللَّهُ عَنْهَا"
 
 
 def test_singkatan_as_ra():
@@ -13,11 +14,13 @@ def test_singkatan_as_ra():
     assert norm("PT Maju RA Kartini.") == "PT Maju RA Kartini."
     assert norm("Nabi Musa AS.") == "Nabi Musa alaihissalam."
     assert norm("Umar bin Khattab RA.") == "Umar bin Khattab radhiyallahu anhu."
+    assert norm("Aisyah RA.") == "Aisyah radhiyallahu anha."
 
     assert all(lang == "id" for lang, _ in segmen("Ekspor ke AS naik 5%."))
     assert all(lang == "id" for lang, _ in segmen("PT Maju RA Kartini."))
     assert ("ar", ARAB_AS) in segmen("Kisah Nabi Yusuf AS.")
     assert ("ar", ARAB_RA) in segmen("Dari Abu Hurairah RA.")
+    assert ("ar", ARAB_RA_WANITA) in segmen("Dari Khadijah RA.")
 
 
 def test_angka():
